@@ -84,6 +84,58 @@ object WorkDateUtils {
         )
     }
 
+    fun endDateOfMonth(monthKey: String): String {
+        val (year, month1Based) = parseMonth(monthKey)
+        val cal = Calendar.getInstance().apply {
+            set(year, month1Based - 1, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%04d-%02d-%02d", year, month1Based, maxDay)
+    }
+
+    data class ClippedGregorianMonthSpan(
+        val monthKey: String,
+        val year: Int,
+        val monthNumber: Int,
+        val startDateKey: String,
+        val endDateKey: String,
+        val isPartial: Boolean,
+    )
+
+    fun buildGregorianMonthSpansInRange(
+        rangeStartKey: String,
+        rangeEndKey: String,
+    ): List<ClippedGregorianMonthSpan> {
+        if (rangeStartKey.length < 7 || rangeEndKey.length < 7 || rangeStartKey > rangeEndKey) {
+            return emptyList()
+        }
+        val endMonthKey = monthKeyFromDate(rangeEndKey)
+        val spans = mutableListOf<ClippedGregorianMonthSpan>()
+        var cursorMonthKey = monthKeyFromDate(rangeStartKey)
+        // Safety bound at 24 months
+        for (i in 0 until 24) {
+            if (cursorMonthKey > endMonthKey) break
+            val (y, m) = parseMonth(cursorMonthKey)
+            val fullStart = "$cursorMonthKey-01"
+            val fullEnd = endDateOfMonth(cursorMonthKey)
+            val clippedStart = if (fullStart > rangeStartKey) fullStart else rangeStartKey
+            val clippedEnd = if (fullEnd < rangeEndKey) fullEnd else rangeEndKey
+            spans.add(
+                ClippedGregorianMonthSpan(
+                    monthKey = cursorMonthKey,
+                    year = y,
+                    monthNumber = m,
+                    startDateKey = clippedStart,
+                    endDateKey = clippedEnd,
+                    isPartial = clippedStart != fullStart || clippedEnd != fullEnd,
+                )
+            )
+            cursorMonthKey = shiftMonth(cursorMonthKey, 1)
+        }
+        return spans
+    }
+
     fun weekdayLabel(dateKey: String): String {
         val cal = parseDate(dateKey)
         return when (cal.get(Calendar.DAY_OF_WEEK)) {

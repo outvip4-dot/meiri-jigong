@@ -52,11 +52,79 @@ import com.example.data.WorkDateUtils
 import com.example.data.WorkDuration
 import com.example.data.WorkLogEntity
 import com.example.data.WorkPreferences
+import com.example.ui.AnnualCalendarType
 import com.example.ui.MonthSummary
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.colors
 import com.example.ui.theme.customDurationColors
 import com.example.ui.theme.workDaysColors
+
+@Composable
+fun CalendarTypePillToggle(
+    selectedType: AnnualCalendarType,
+    gregorianLabel: String,
+    lunarLabel: String,
+    onSelect: (AnnualCalendarType) -> Unit,
+    gregorianTag: String,
+    lunarTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            CalendarTypePillOption(
+                label = gregorianLabel,
+                selected = selectedType == AnnualCalendarType.GREGORIAN,
+                onClick = { onSelect(AnnualCalendarType.GREGORIAN) },
+                tag = gregorianTag,
+            )
+            CalendarTypePillOption(
+                label = lunarLabel,
+                selected = selectedType == AnnualCalendarType.LUNAR,
+                onClick = { onSelect(AnnualCalendarType.LUNAR) },
+                tag = lunarTag,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarTypePillOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag(tag),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
 
 @Composable
 fun SegmentedDistributionBar(
@@ -343,6 +411,7 @@ fun WorkLogRecordRow(
     log: WorkLogEntity,
     hoursPerDay: Int,
     isDark: Boolean,
+    lunarDayLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val palette = workDaysColors(log.workDays, isDark)
@@ -377,6 +446,19 @@ fun WorkLogRecordRow(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                    if (!lunarDayLabel.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Text(
+                                text = lunarDayLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     Text(
                         text = WorkDateUtils.weekdayLabel(log.dateKey),
                         style = MaterialTheme.typography.bodyMedium,

@@ -58,6 +58,7 @@ import com.example.ui.components.AnnualMonthBreakdownRow
 import com.example.ui.components.AnnualMonthlyTrendCard
 import com.example.ui.components.AnnualSummaryHeroCard
 import com.example.ui.components.BreakdownChipRow
+import com.example.ui.components.CalendarTypePillToggle
 import com.example.ui.components.DailyWageDialog
 import com.example.ui.components.SegmentedDistributionBar
 import com.example.ui.components.StatsSettingsCard
@@ -68,11 +69,14 @@ import com.example.ui.theme.JetBrainsMonoFamily
 fun StatsScreen(
     state: WorkLogUiState,
     onSelectStatsPeriod: (StatsPeriod) -> Unit,
+    onSelectMonthlyCalendarType: (AnnualCalendarType) -> Unit,
     onSelectAnnualCalendarType: (AnnualCalendarType) -> Unit,
-    onShiftMonth: (Int) -> Unit,
+    onSelectAnnualMonthGroupingType: (AnnualCalendarType) -> Unit,
+    onShiftStatsMonth: (Int) -> Unit,
+    onJumpToCurrentStatsMonth: () -> Unit,
     onShiftYear: (Int) -> Unit,
     onJumpToCurrentYear: () -> Unit,
-    onOpenMonthFromAnnual: (String) -> Unit,
+    onOpenMonthFromAnnual: (String, AnnualCalendarType) -> Unit,
     onCopyMonthlySummary: () -> Unit,
     onCopyAnnualSummary: () -> Unit,
     onUpdateHoursPerDay: (Int) -> Unit,
@@ -82,10 +86,12 @@ fun StatsScreen(
 ) {
     val isDark = isSystemInDarkTheme()
     var showWageDialog by remember { mutableStateOf(false) }
-    var expandedLunarMonthKey by remember { mutableStateOf<String?>(null) }
+    var showAllAnnualMonths by remember { mutableStateOf(false) }
+    var expandedPartialMonthKey by remember { mutableStateOf<String?>(null) }
+
     val yearSummary = state.selectedYearSummary
-    val currentChartBucketKey = remember(state.todayKey, yearSummary.calendarType) {
-        if (yearSummary.calendarType == AnnualCalendarType.LUNAR) {
+    val currentChartBucketKey = remember(state.todayKey, yearSummary.monthGroupingType) {
+        if (yearSummary.monthGroupingType == AnnualCalendarType.LUNAR) {
             LunarCalendarUtils.toLunarDate(state.todayKey).monthBucketKey
         } else {
             state.currentMonthKey
@@ -140,7 +146,27 @@ fun StatsScreen(
             }
 
             if (state.statsPeriod == StatsPeriod.MONTHLY) {
-                val summary = state.selectedMonthSummary
+                val isLunarMonth = state.monthlyCalendarType == AnnualCalendarType.LUNAR
+                val summary = if (isLunarMonth) {
+                    state.selectedLunarMonthSummary
+                } else {
+                    state.selectedMonthSummary
+                }
+                val monthLogs = if (isLunarMonth) {
+                    state.selectedLunarMonthLogs
+                } else {
+                    state.selectedMonthLogs
+                }
+                val monthTitle = if (isLunarMonth) {
+                    state.selectedLunarMonthTitle
+                } else {
+                    WorkDateUtils.formatMonthTitle(state.selectedMonthKey)
+                }
+                val isViewingCurrentMonth = if (isLunarMonth) {
+                    state.selectedLunarMonthKey == state.currentLunarMonthKey
+                } else {
+                    state.selectedMonthKey == state.currentMonthKey
+                }
                 val totalDaysText = WorkDateUtils.formatDecimal(summary.totalWorkDays)
                 val totalHoursText = WorkDateUtils.formatHours(summary.totalWorkDays, state.preferences.hoursPerDay)
                 val wageText = WorkDateUtils.formatWage(summary.totalWorkDays, state.preferences.dailyWage)
@@ -158,31 +184,14 @@ fun StatsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { onShiftMonth(-1) },
-                                        modifier = Modifier.testTag("stats_prev_month"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                            contentDescription = "上个月",
-                                        )
-                                    }
-                                    Text(
-                                        text = WorkDateUtils.formatMonthTitle(state.selectedMonthKey),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    IconButton(
-                                        onClick = { onShiftMonth(1) },
-                                        modifier = Modifier.testTag("stats_next_month"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = "下个月",
-                                        )
-                                    }
-                                }
+                                CalendarTypePillToggle(
+                                    selectedType = state.monthlyCalendarType,
+                                    gregorianLabel = stringResource(R.string.monthly_type_gregorian),
+                                    lunarLabel = stringResource(R.string.monthly_type_lunar),
+                                    onSelect = onSelectMonthlyCalendarType,
+                                    gregorianTag = "monthly_type_gregorian",
+                                    lunarTag = "monthly_type_lunar",
+                                )
 
                                 FilledTonalButton(
                                     onClick = onCopyMonthlySummary,
@@ -200,6 +209,70 @@ fun StatsScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("复制汇总")
                                 }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { onShiftStatsMonth(-1) },
+                                        modifier = Modifier.testTag("stats_prev_month"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                            contentDescription = "上个月",
+                                        )
+                                    }
+                                    Text(
+                                        text = monthTitle,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("stats_month_title"),
+                                    )
+                                    IconButton(
+                                        onClick = { onShiftStatsMonth(1) },
+                                        modifier = Modifier.testTag("stats_next_month"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = "下个月",
+                                        )
+                                    }
+                                }
+
+                                if (!isViewingCurrentMonth) {
+                                    Surface(
+                                        onClick = onJumpToCurrentStatsMonth,
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("jump_current_stats_month_chip"),
+                                    ) {
+                                        Text(
+                                            text = if (isLunarMonth) "回本月(农历)" else "回本月",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (isLunarMonth && state.selectedLunarMonthSubtitle.isNotBlank()) {
+                                Text(
+                                    text = state.selectedLunarMonthSubtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = 12.dp)
+                                        .testTag("stats_lunar_month_subtitle"),
+                                )
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))
@@ -280,14 +353,18 @@ fun StatsScreen(
 
                 item {
                     Text(
-                        text = "本月打卡明细（${state.selectedMonthLogs.size} 条）",
+                        text = if (isLunarMonth) {
+                            "该农历月打卡明细（${monthLogs.size} 条）"
+                        } else {
+                            "本月打卡明细（${monthLogs.size} 条）"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
-                if (state.selectedMonthLogs.isEmpty()) {
+                if (monthLogs.isEmpty()) {
                     item {
                         Surface(
                             shape = RoundedCornerShape(22.dp),
@@ -312,7 +389,7 @@ fun StatsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = "本月暂无打卡记录",
+                                    text = if (isLunarMonth) "该农历月暂无打卡记录" else "本月暂无打卡记录",
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -326,19 +403,25 @@ fun StatsScreen(
                     }
                 } else {
                     items(
-                        items = state.selectedMonthLogs,
+                        items = monthLogs,
                         key = { it.dateKey },
                     ) { log ->
                         WorkLogRecordRow(
                             log = log,
                             hoursPerDay = state.preferences.hoursPerDay,
                             isDark = isDark,
+                            lunarDayLabel = if (isLunarMonth) state.lunarDayLabelsByDate[log.dateKey] else null,
                             onClick = { onOpenDayEditor(log.dateKey) },
                         )
                     }
                 }
             } else {
                 val activeMonths = yearSummary.monthlyBreakdowns.filter { it.summary.attendanceDays > 0 }
+                val displayedMonths = if (showAllAnnualMonths) {
+                    yearSummary.monthlyBreakdowns
+                } else {
+                    activeMonths
+                }
 
                 item {
                     AnnualSummaryHeroCard(
@@ -347,15 +430,15 @@ fun StatsScreen(
                         preferences = state.preferences,
                         isDark = isDark,
                         onSelectCalendarType = { type ->
-                            expandedLunarMonthKey = null
+                            expandedPartialMonthKey = null
                             onSelectAnnualCalendarType(type)
                         },
                         onShiftYear = { delta ->
-                            expandedLunarMonthKey = null
+                            expandedPartialMonthKey = null
                             onShiftYear(delta)
                         },
                         onJumpToCurrentYear = {
-                            expandedLunarMonthKey = null
+                            expandedPartialMonthKey = null
                             onJumpToCurrentYear()
                         },
                         onCopyAnnualSummary = onCopyAnnualSummary,
@@ -366,6 +449,10 @@ fun StatsScreen(
                     AnnualMonthlyTrendCard(
                         yearSummary = yearSummary,
                         currentMonthKey = currentChartBucketKey,
+                        onSelectMonthGroupingType = { type ->
+                            expandedPartialMonthKey = null
+                            onSelectAnnualMonthGroupingType(type)
+                        },
                     )
                 }
 
@@ -379,26 +466,57 @@ fun StatsScreen(
                 }
 
                 item {
-                    val sectionLabel = if (yearSummary.calendarType == AnnualCalendarType.LUNAR) {
-                        "农历各月汇总（${activeMonths.size} 个月有记录 · 点击展开明细）"
-                    } else {
-                        "各月工时汇总（${activeMonths.size} 个月有记录）"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val sectionLabel = if (yearSummary.monthGroupingType == AnnualCalendarType.LUNAR) {
+                            "农历各月汇总（${activeMonths.size}/${yearSummary.monthlyBreakdowns.size}）"
+                        } else {
+                            "公历各月汇总（${activeMonths.size}/${yearSummary.monthlyBreakdowns.size}）"
+                        }
+                        Text(
+                            text = sectionLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+
+                        Surface(
+                            onClick = { showAllAnnualMonths = !showAllAnnualMonths },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (showAllAnnualMonths) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("annual_toggle_all_months"),
+                        ) {
+                            Text(
+                                text = if (showAllAnnualMonths) "仅看有记录" else "显示全部月份",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (showAllAnnualMonths) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
-                    Text(
-                        text = sectionLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
                 }
 
-                if (activeMonths.isEmpty()) {
+                if (displayedMonths.isEmpty()) {
                     item {
                         AnnualEmptyStateCard(yearTitle = yearSummary.yearTitle)
                     }
                 } else {
                     items(
-                        items = activeMonths,
+                        items = displayedMonths,
                         key = { it.key },
                     ) { breakdown ->
                         AnnualMonthBreakdownRow(
@@ -406,16 +524,18 @@ fun StatsScreen(
                             maxMonthlyWorkDays = yearSummary.maxMonthlyWorkDays,
                             hoursPerDay = state.preferences.hoursPerDay,
                             dailyWage = state.preferences.dailyWage,
-                            isCurrentMonth = breakdown.key == currentChartBucketKey,
-                            isExpanded = expandedLunarMonthKey == breakdown.key,
+                            isCurrentMonth = breakdown.key == currentChartBucketKey ||
+                                breakdown.monthKeyForJump == currentChartBucketKey,
+                            isExpanded = expandedPartialMonthKey == breakdown.key,
                             isDark = isDark,
                             onClick = {
                                 val jumpKey = breakdown.monthKeyForJump
-                                if (jumpKey != null) {
-                                    onOpenMonthFromAnnual(jumpKey)
+                                val jumpType = breakdown.jumpCalendarType
+                                if (jumpKey != null && jumpType != null) {
+                                    onOpenMonthFromAnnual(jumpKey, jumpType)
                                 } else {
-                                    expandedLunarMonthKey =
-                                        if (expandedLunarMonthKey == breakdown.key) null else breakdown.key
+                                    expandedPartialMonthKey =
+                                        if (expandedPartialMonthKey == breakdown.key) null else breakdown.key
                                 }
                             },
                             onOpenDayEditor = onOpenDayEditor,

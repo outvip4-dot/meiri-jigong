@@ -72,4 +72,63 @@ class ExampleRobolectricTest {
     assertEquals("腊月", lunar2026.monthlyBreakdowns.last().title)
     assertEquals(2.0, lunar2026.monthlyBreakdowns.last().summary.totalWorkDays, 0.001)
   }
+
+  @Test
+  fun `lunar month shift traverses leap months and year boundaries accurately`() {
+    assertEquals("2025-06-L", com.example.data.LunarCalendarUtils.shiftLunarMonth("2025-06-N", 1))
+    assertEquals("2025-07-N", com.example.data.LunarCalendarUtils.shiftLunarMonth("2025-06-L", 1))
+    assertEquals("2026-01-N", com.example.data.LunarCalendarUtils.shiftLunarMonth("2025-12-N", 1))
+    assertEquals("2025-12-N", com.example.data.LunarCalendarUtils.shiftLunarMonth("2026-01-N", -1))
+    assertEquals("初一", com.example.data.LunarCalendarUtils.formatLunarDayName(1))
+    assertEquals("初十", com.example.data.LunarCalendarUtils.formatLunarDayName(10))
+    assertEquals("十五", com.example.data.LunarCalendarUtils.formatLunarDayName(15))
+    assertEquals("二十", com.example.data.LunarCalendarUtils.formatLunarDayName(20))
+    assertEquals("廿七", com.example.data.LunarCalendarUtils.formatLunarDayName(27))
+    assertEquals("三十", com.example.data.LunarCalendarUtils.formatLunarDayName(30))
+  }
+
+  @Test
+  fun `lunar year grouped by gregorian months clips boundary months and excludes out-of-year logs`() {
+    val logs = listOf(
+      // 2026-02-16 is Lunar 2025 除夕 — excluded from Lunar 2026
+      com.example.data.WorkLogEntity(dateKey = "2026-02-16", monthKey = "2026-02", workDays = 1.0),
+      // 2026-02-17 is Lunar 2026 正月初一 — included in partial 2026-02
+      com.example.data.WorkLogEntity(dateKey = "2026-02-17", monthKey = "2026-02", workDays = 1.5),
+      // 2026-08-10 is full month 2026-08
+      com.example.data.WorkLogEntity(dateKey = "2026-08-10", monthKey = "2026-08", workDays = 2.0),
+      // 2027-02-06 is Lunar 2026 腊月三十 — included in partial 2027-02
+      com.example.data.WorkLogEntity(dateKey = "2027-02-06", monthKey = "2027-02", workDays = 0.5),
+      // 2027-02-07 is Lunar 2027 正月初一 — excluded from Lunar 2026
+      com.example.data.WorkLogEntity(dateKey = "2027-02-07", monthKey = "2027-02", workDays = 1.0),
+    )
+
+    val summary = com.example.ui.WorkLogViewModel.summarizeYear(
+      year = 2026,
+      calendarType = com.example.ui.AnnualCalendarType.LUNAR,
+      allLogs = logs,
+      monthGroupingType = com.example.ui.AnnualCalendarType.GREGORIAN,
+    )
+
+    assertEquals(com.example.ui.AnnualCalendarType.LUNAR, summary.calendarType)
+    assertEquals(com.example.ui.AnnualCalendarType.GREGORIAN, summary.monthGroupingType)
+    assertEquals(true, summary.hasPartialMonths)
+    assertEquals(13, summary.monthlyBreakdowns.size)
+    assertEquals(3, summary.activeMonths)
+    assertEquals(4.0, summary.overall.totalWorkDays, 0.001)
+
+    val first = summary.monthlyBreakdowns.first()
+    assertEquals(true, first.isPartialMonth)
+    assertEquals(null, first.monthKeyForJump)
+    assertEquals(1.5, first.summary.totalWorkDays, 0.001)
+
+    val august = summary.monthlyBreakdowns.first { it.title == "2026年8月" }
+    assertEquals(false, august.isPartialMonth)
+    assertEquals("2026-08", august.monthKeyForJump)
+    assertEquals(2.0, august.summary.totalWorkDays, 0.001)
+
+    val last = summary.monthlyBreakdowns.last()
+    assertEquals(true, last.isPartialMonth)
+    assertEquals(null, last.monthKeyForJump)
+    assertEquals(0.5, last.summary.totalWorkDays, 0.001)
+  }
 }

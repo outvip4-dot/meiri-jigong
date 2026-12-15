@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -85,29 +85,14 @@ fun AnnualSummaryHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Gregorian / Lunar calendar mode pill toggle
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        AnnualCalendarTypeChip(
-                            label = stringResource(R.string.annual_type_gregorian),
-                            selected = yearSummary.calendarType == AnnualCalendarType.GREGORIAN,
-                            onClick = { onSelectCalendarType(AnnualCalendarType.GREGORIAN) },
-                            tag = "annual_type_gregorian",
-                        )
-                        AnnualCalendarTypeChip(
-                            label = stringResource(R.string.annual_type_lunar),
-                            selected = yearSummary.calendarType == AnnualCalendarType.LUNAR,
-                            onClick = { onSelectCalendarType(AnnualCalendarType.LUNAR) },
-                            tag = "annual_type_lunar",
-                        )
-                    }
-                }
+                CalendarTypePillToggle(
+                    selectedType = yearSummary.calendarType,
+                    gregorianLabel = stringResource(R.string.annual_type_gregorian),
+                    lunarLabel = stringResource(R.string.annual_type_lunar),
+                    onSelect = onSelectCalendarType,
+                    gregorianTag = "annual_type_gregorian",
+                    lunarTag = "annual_type_lunar",
+                )
 
                 FilledTonalButton(
                     onClick = onCopyAnnualSummary,
@@ -274,41 +259,10 @@ fun AnnualSummaryHeroCard(
 }
 
 @Composable
-private fun AnnualCalendarTypeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    tag: String,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .testTag(tag),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-        )
-    }
-}
-
-@Composable
 fun AnnualMonthlyTrendCard(
     yearSummary: YearSummary,
     currentMonthKey: String,
+    onSelectMonthGroupingType: (AnnualCalendarType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val peakMonth = yearSummary.monthlyBreakdowns
@@ -335,34 +289,69 @@ fun AnnualMonthlyTrendCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (yearSummary.calendarType == AnnualCalendarType.LUNAR) {
-                        "农历各月工天分布（${monthCount}个月）"
+                    text = if (yearSummary.monthGroupingType == AnnualCalendarType.LUNAR) {
+                        "农历各月工天分布"
                     } else {
-                        "12个月工天分布"
+                        "公历各月工天分布"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
-                if (peakMonth != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                    ) {
-                        Text(
-                            text = "峰值 ${peakMonth.title} ${
-                                WorkDateUtils.formatDecimal(peakMonth.summary.totalWorkDays)
-                            }天",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                            ),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
+
+                CalendarTypePillToggle(
+                    selectedType = yearSummary.monthGroupingType,
+                    gregorianLabel = stringResource(R.string.annual_section_gregorian_month),
+                    lunarLabel = stringResource(R.string.annual_section_lunar_month),
+                    onSelect = onSelectMonthGroupingType,
+                    gregorianTag = "annual_section_gregorian_month",
+                    lunarTag = "annual_section_lunar_month",
+                )
+            }
+
+            if (yearSummary.hasPartialMonths || peakMonth != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (yearSummary.hasPartialMonths) {
+                            "共 ${monthCount} 段 · 首尾跨年月份非整月"
+                        } else {
+                            "共 ${monthCount} 个月"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (yearSummary.hasPartialMonths) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    if (peakMonth != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                        ) {
+                            Text(
+                                text = "峰值 ${peakMonth.title} ${
+                                    WorkDateUtils.formatDecimal(peakMonth.summary.totalWorkDays)
+                                }天",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                ),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -375,7 +364,7 @@ fun AnnualMonthlyTrendCard(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = JetBrainsMonoFamily,
                             fontSize = if (monthCount > 12) {
-                                MaterialTheme.typography.labelSmall.fontSize * 0.9f
+                                MaterialTheme.typography.labelSmall.fontSize * 0.88f
                             } else {
                                 MaterialTheme.typography.labelSmall.fontSize
                             },
@@ -456,22 +445,22 @@ fun AnnualMonthlyTrendCard(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 yearSummary.monthlyBreakdowns.forEach { item ->
-                    val isCurrent = item.key == currentMonthKey
+                    val isCurrent = item.key == currentMonthKey || item.monthKeyForJump == currentMonthKey
                     Text(
                         text = item.chartLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                             fontSize = if (monthCount > 12) {
-                                MaterialTheme.typography.labelSmall.fontSize * 0.9f
+                                MaterialTheme.typography.labelSmall.fontSize * 0.85f
                             } else {
                                 MaterialTheme.typography.labelSmall.fontSize
                             },
                         ),
-                        color = if (isCurrent) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        color = when {
+                            isCurrent -> MaterialTheme.colorScheme.primary
+                            item.isPartialMonth -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -500,12 +489,13 @@ fun AnnualMonthBreakdownRow(
     val totalDaysText = WorkDateUtils.formatDecimal(summary.totalWorkDays)
     val totalHoursText = WorkDateUtils.formatHours(summary.totalWorkDays, hoursPerDay)
     val wageText = WorkDateUtils.formatWage(summary.totalWorkDays, dailyWage)
-    val progress = if (maxMonthlyWorkDays > 0.0) {
+    val hasAttendance = summary.attendanceDays > 0
+    val canJump = breakdown.monthKeyForJump != null && breakdown.jumpCalendarType != null
+    val progress = if (maxMonthlyWorkDays > 0.0 && hasAttendance) {
         (summary.totalWorkDays / maxMonthlyWorkDays).toFloat().coerceIn(0f, 1f)
     } else {
         0f
     }
-    val canJumpToGregorianMonth = breakdown.monthKeyForJump != null
 
     Surface(
         onClick = onClick,
@@ -531,7 +521,7 @@ fun AnnualMonthBreakdownRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = breakdown.title,
@@ -551,8 +541,21 @@ fun AnnualMonthBreakdownRow(
                                 )
                             }
                         }
+                        if (breakdown.isPartialMonth) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                            ) {
+                                Text(
+                                    text = "非整月",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                         Text(
-                            text = "出勤 ${summary.attendanceDays} 天",
+                            text = if (hasAttendance) "出勤 ${summary.attendanceDays} 天" else "无记录",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -561,7 +564,11 @@ fun AnnualMonthBreakdownRow(
                         Text(
                             text = breakdown.subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (breakdown.isPartialMonth) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }
@@ -570,7 +577,7 @@ fun AnnualMonthBreakdownRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (wageText.isNotEmpty()) {
+                    if (wageText.isNotEmpty() && hasAttendance) {
                         Text(
                             text = wageText,
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -581,24 +588,32 @@ fun AnnualMonthBreakdownRow(
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = if (hasAttendance) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
                     ) {
                         Text(
                             text = "${totalDaysText}天 · ${totalHoursText}h",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontFamily = JetBrainsMonoFamily,
                             ),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (hasAttendance) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
                     Icon(
                         imageVector = when {
-                            canJumpToGregorianMonth -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                            canJump -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
                             isExpanded -> Icons.Rounded.KeyboardArrowUp
                             else -> Icons.Rounded.KeyboardArrowDown
                         },
-                        contentDescription = if (canJumpToGregorianMonth) {
+                        contentDescription = if (canJump) {
                             "查看${breakdown.title}明细"
                         } else if (isExpanded) {
                             "收起${breakdown.title}记录"
@@ -627,7 +642,7 @@ fun AnnualMonthBreakdownRow(
                 )
             }
 
-            AnimatedVisibility(visible = !canJumpToGregorianMonth && isExpanded && breakdown.logs.isNotEmpty()) {
+            AnimatedVisibility(visible = !canJump && isExpanded && breakdown.logs.isNotEmpty()) {
                 Column(
                     modifier = Modifier.padding(top = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

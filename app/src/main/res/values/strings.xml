@@ -14,4 +14,8 @@
     <string name="stats_period_annual">年度统计</string>
     <string name="annual_type_gregorian">公历年</string>
     <string name="annual_type_lunar">农历年</string>
+    <string name="monthly_type_gregorian">公历月</string>
+    <string name="monthly_type_lunar">农历月</string>
+    <string name="annual_section_lunar_month">农历月</string>
+    <string name="annual_section_gregorian_month">公历月</string>
 </resources>

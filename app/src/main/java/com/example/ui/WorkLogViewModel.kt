@@ -49,6 +49,8 @@ data class MonthlyBreakdown(
     val chartLabel: String,
     val subtitle: String = "",
     val monthKeyForJump: String? = null,
+    val jumpCalendarType: AnnualCalendarType? = null,
+    val isPartialMonth: Boolean = false,
     val logs: List<WorkLogEntity> = emptyList(),
     val summary: MonthSummary,
 )
@@ -56,6 +58,7 @@ data class MonthlyBreakdown(
 data class YearSummary(
     val year: Int = WorkDateUtils.currentYear(),
     val calendarType: AnnualCalendarType = AnnualCalendarType.GREGORIAN,
+    val monthGroupingType: AnnualCalendarType = AnnualCalendarType.GREGORIAN,
     val yearTitle: String = WorkDateUtils.formatYearTitle(WorkDateUtils.currentYear()),
     val subtitle: String = "",
     val activeMonths: Int = 0,
@@ -63,6 +66,9 @@ data class YearSummary(
     val monthlyBreakdowns: List<MonthlyBreakdown> = emptyList(),
     val maxMonthlyWorkDays: Double = 0.0,
 ) {
+    val hasPartialMonths: Boolean
+        get() = monthlyBreakdowns.any { it.isPartialMonth }
+
     val averageWorkDaysPerActiveMonth: Double
         get() = if (activeMonths > 0) {
             WorkDateUtils.roundDays(overall.totalWorkDays / activeMonths)
@@ -71,28 +77,43 @@ data class YearSummary(
         }
 }
 
-private data class StatsFilterState(
+private data class MonthlyFilterState(
     val monthKey: String,
+    val lunarMonthKey: String,
+    val monthlyCalendarType: AnnualCalendarType,
+)
+
+private data class AnnualFilterState(
     val year: Int,
-    val period: StatsPeriod,
     val annualCalendarType: AnnualCalendarType,
+    val annualMonthGroupingType: AnnualCalendarType,
+    val period: StatsPeriod,
     val editingDateKey: String?,
 )
 
 data class WorkLogUiState(
     val todayKey: String = WorkDateUtils.todayKey(),
     val currentMonthKey: String = WorkDateUtils.currentMonthKey(),
+    val currentLunarMonthKey: String = LunarCalendarUtils.currentLunarMonthBucketKey(),
     val currentYear: Int = WorkDateUtils.currentYear(),
     val selectedMonthKey: String = WorkDateUtils.currentMonthKey(),
+    val selectedLunarMonthKey: String = LunarCalendarUtils.currentLunarMonthBucketKey(),
+    val monthlyCalendarType: AnnualCalendarType = AnnualCalendarType.GREGORIAN,
     val selectedYear: Int = WorkDateUtils.currentYear(),
     val statsPeriod: StatsPeriod = StatsPeriod.MONTHLY,
     val annualCalendarType: AnnualCalendarType = AnnualCalendarType.GREGORIAN,
+    val annualMonthGroupingType: AnnualCalendarType = AnnualCalendarType.GREGORIAN,
     val todayLog: WorkLogEntity? = null,
     val recentDateKeys: List<String> = WorkDateUtils.recentDateKeys(7),
     val logsByDate: Map<String, WorkLogEntity> = emptyMap(),
     val currentMonthSummary: MonthSummary = MonthSummary(),
     val selectedMonthLogs: List<WorkLogEntity> = emptyList(),
     val selectedMonthSummary: MonthSummary = MonthSummary(),
+    val selectedLunarMonthTitle: String = "",
+    val selectedLunarMonthSubtitle: String = "",
+    val selectedLunarMonthLogs: List<WorkLogEntity> = emptyList(),
+    val selectedLunarMonthSummary: MonthSummary = MonthSummary(),
+    val lunarDayLabelsByDate: Map<String, String> = emptyMap(),
     val selectedYearSummary: YearSummary = YearSummary(),
     val calendarCells: List<CalendarDayCell> = WorkDateUtils.buildMonthGrid(WorkDateUtils.currentMonthKey()),
     val preferences: WorkPreferences = WorkPreferences(),
@@ -104,31 +125,65 @@ class WorkLogViewModel(
 ) : ViewModel() {
 
     private val selectedMonthKey = MutableStateFlow(WorkDateUtils.currentMonthKey())
+    private val selectedLunarMonthKey = MutableStateFlow(LunarCalendarUtils.currentLunarMonthBucketKey())
+    private val monthlyCalendarType = MutableStateFlow(AnnualCalendarType.GREGORIAN)
     private val selectedYear = MutableStateFlow(WorkDateUtils.currentYear())
     private val statsPeriod = MutableStateFlow(StatsPeriod.MONTHLY)
     private val annualCalendarType = MutableStateFlow(AnnualCalendarType.GREGORIAN)
+    private val annualMonthGroupingType = MutableStateFlow(AnnualCalendarType.GREGORIAN)
     private val editingDateKey = MutableStateFlow<String?>(null)
 
-    private val filterState = combine(
+    private val monthlyFilterState = combine(
         selectedMonthKey,
+        selectedLunarMonthKey,
+        monthlyCalendarType,
+        ::MonthlyFilterState,
+    )
+
+    private val annualFilterState = combine(
         selectedYear,
-        statsPeriod,
         annualCalendarType,
+        annualMonthGroupingType,
+        statsPeriod,
         editingDateKey,
-        ::StatsFilterState,
+        ::AnnualFilterState,
     )
 
     val uiState: StateFlow<WorkLogUiState> = combine(
         repository.allLogs,
         repository.preferences,
-        filterState,
-    ) { allLogs, prefs, filter ->
+        monthlyFilterState,
+        annualFilterState,
+    ) { allLogs, prefs, monthlyFilter, annualFilter ->
         val todayKey = WorkDateUtils.todayKey()
         val currentMonthKey = WorkDateUtils.currentMonthKey()
+        val currentLunarMonthKey = LunarCalendarUtils.currentLunarMonthBucketKey()
         val logsByDate = allLogs.associateBy { it.dateKey }
         val currentMonthLogs = allLogs.filter { it.monthKey == currentMonthKey }
-        val selectedLogs = allLogs.filter { it.monthKey == filter.monthKey }
-        val activeCurrentYear = when (filter.annualCalendarType) {
+        val selectedLogs = allLogs.filter { it.monthKey == monthlyFilter.monthKey }
+
+        val lunarSpan = LunarCalendarUtils.findLunarMonthSpan(monthlyFilter.lunarMonthKey)
+        val lunarMonthLogs = if (lunarSpan != null) {
+            allLogs.filter {
+                it.dateKey >= lunarSpan.startDateKey && it.dateKey <= lunarSpan.endDateKey
+            }
+        } else {
+            emptyList()
+        }
+        val lunarDayLabels = lunarMonthLogs.associate { log ->
+            val info = LunarCalendarUtils.toLunarDate(log.dateKey)
+            val monthName = LunarCalendarUtils.formatLunarMonthName(info.lunarMonth, info.isLeapMonth)
+            val dayName = LunarCalendarUtils.formatLunarDayName(info.lunarDay)
+            log.dateKey to "${monthName}${dayName}"
+        }
+        val (lunarYearVal, _, _) = LunarCalendarUtils.parseLunarMonthBucketKey(monthlyFilter.lunarMonthKey)
+        val lunarSubtitle = if (lunarSpan != null) {
+            "${LunarCalendarUtils.formatGanZhiZodiac(lunarYearVal)} · ${lunarSpan.gregorianSpanLabel}"
+        } else {
+            ""
+        }
+
+        val activeCurrentYear = when (annualFilter.annualCalendarType) {
             AnnualCalendarType.GREGORIAN -> WorkDateUtils.currentYear()
             AnnualCalendarType.LUNAR -> LunarCalendarUtils.currentLunarYear()
         }
@@ -136,25 +191,35 @@ class WorkLogViewModel(
         WorkLogUiState(
             todayKey = todayKey,
             currentMonthKey = currentMonthKey,
+            currentLunarMonthKey = currentLunarMonthKey,
             currentYear = activeCurrentYear,
-            selectedMonthKey = filter.monthKey,
-            selectedYear = filter.year,
-            statsPeriod = filter.period,
-            annualCalendarType = filter.annualCalendarType,
+            selectedMonthKey = monthlyFilter.monthKey,
+            selectedLunarMonthKey = monthlyFilter.lunarMonthKey,
+            monthlyCalendarType = monthlyFilter.monthlyCalendarType,
+            selectedYear = annualFilter.year,
+            statsPeriod = annualFilter.period,
+            annualCalendarType = annualFilter.annualCalendarType,
+            annualMonthGroupingType = annualFilter.annualMonthGroupingType,
             todayLog = logsByDate[todayKey],
             recentDateKeys = WorkDateUtils.recentDateKeys(7),
             logsByDate = logsByDate,
             currentMonthSummary = summarize(currentMonthLogs),
             selectedMonthLogs = selectedLogs,
             selectedMonthSummary = summarize(selectedLogs),
+            selectedLunarMonthTitle = LunarCalendarUtils.formatLunarMonthTitle(monthlyFilter.lunarMonthKey),
+            selectedLunarMonthSubtitle = lunarSubtitle,
+            selectedLunarMonthLogs = lunarMonthLogs,
+            selectedLunarMonthSummary = summarize(lunarMonthLogs),
+            lunarDayLabelsByDate = lunarDayLabels,
             selectedYearSummary = summarizeYear(
-                year = filter.year,
-                calendarType = filter.annualCalendarType,
+                year = annualFilter.year,
+                calendarType = annualFilter.annualCalendarType,
+                monthGroupingType = annualFilter.annualMonthGroupingType,
                 allLogs = allLogs,
             ),
-            calendarCells = WorkDateUtils.buildMonthGrid(filter.monthKey),
+            calendarCells = WorkDateUtils.buildMonthGrid(monthlyFilter.monthKey),
             preferences = prefs,
-            editingDateKey = filter.editingDateKey,
+            editingDateKey = annualFilter.editingDateKey,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -201,6 +266,32 @@ class WorkLogViewModel(
         selectedYear.value = WorkDateUtils.yearFromMonthKey(current)
     }
 
+    fun setMonthlyCalendarType(type: AnnualCalendarType) {
+        monthlyCalendarType.value = type
+    }
+
+    fun shiftStatsMonth(delta: Int) {
+        when (monthlyCalendarType.value) {
+            AnnualCalendarType.GREGORIAN -> shiftMonth(delta)
+            AnnualCalendarType.LUNAR -> {
+                val updated = LunarCalendarUtils.shiftLunarMonth(selectedLunarMonthKey.value, delta)
+                selectedLunarMonthKey.value = updated
+                selectedYear.value = LunarCalendarUtils.parseLunarMonthBucketKey(updated).first
+            }
+        }
+    }
+
+    fun jumpToCurrentStatsMonth() {
+        when (monthlyCalendarType.value) {
+            AnnualCalendarType.GREGORIAN -> jumpToCurrentMonth()
+            AnnualCalendarType.LUNAR -> {
+                val current = LunarCalendarUtils.currentLunarMonthBucketKey()
+                selectedLunarMonthKey.value = current
+                selectedYear.value = LunarCalendarUtils.parseLunarMonthBucketKey(current).first
+            }
+        }
+    }
+
     fun shiftYear(delta: Int) {
         selectedYear.value = (selectedYear.value + delta).coerceIn(1950, 2099)
     }
@@ -218,11 +309,26 @@ class WorkLogViewModel(
 
     fun setAnnualCalendarType(type: AnnualCalendarType) {
         annualCalendarType.value = type
+        annualMonthGroupingType.value = type
     }
 
-    fun openMonthDetailFromAnnual(monthKey: String) {
-        selectedMonthKey.value = monthKey
-        selectedYear.value = WorkDateUtils.yearFromMonthKey(monthKey)
+    fun setAnnualMonthGroupingType(type: AnnualCalendarType) {
+        annualMonthGroupingType.value = type
+    }
+
+    fun openMonthDetailFromAnnual(monthBucketKey: String, calendarType: AnnualCalendarType) {
+        when (calendarType) {
+            AnnualCalendarType.GREGORIAN -> {
+                monthlyCalendarType.value = AnnualCalendarType.GREGORIAN
+                selectedMonthKey.value = monthBucketKey
+                selectedYear.value = WorkDateUtils.yearFromMonthKey(monthBucketKey)
+            }
+            AnnualCalendarType.LUNAR -> {
+                monthlyCalendarType.value = AnnualCalendarType.LUNAR
+                selectedLunarMonthKey.value = monthBucketKey
+                selectedYear.value = LunarCalendarUtils.parseLunarMonthBucketKey(monthBucketKey).first
+            }
+        }
         statsPeriod.value = StatsPeriod.MONTHLY
     }
 
@@ -240,12 +346,21 @@ class WorkLogViewModel(
 
     fun buildMonthlyReportText(): String {
         val state = uiState.value
-        val monthTitle = WorkDateUtils.formatMonthTitle(state.selectedMonthKey)
-        val summary = state.selectedMonthSummary
+        val isLunar = state.monthlyCalendarType == AnnualCalendarType.LUNAR
+        val monthTitle = if (isLunar) {
+            state.selectedLunarMonthTitle
+        } else {
+            WorkDateUtils.formatMonthTitle(state.selectedMonthKey)
+        }
+        val summary = if (isLunar) state.selectedLunarMonthSummary else state.selectedMonthSummary
+        val logs = if (isLunar) state.selectedLunarMonthLogs else state.selectedMonthLogs
         val totalDays = WorkDateUtils.formatDecimal(summary.totalWorkDays)
         val totalHours = WorkDateUtils.formatHours(summary.totalWorkDays, state.preferences.hoursPerDay)
         val sb = StringBuilder()
         sb.appendLine("【${monthTitle} 工时汇总】")
+        if (isLunar && state.selectedLunarMonthSubtitle.isNotBlank()) {
+            sb.appendLine("统计周期：${state.selectedLunarMonthSubtitle}")
+        }
         sb.appendLine("出勤天数：${summary.attendanceDays} 天")
         sb.appendLine("累计工天：${totalDays} 天（共 ${totalHours} 小时）")
         if (state.preferences.dailyWage > 0) {
@@ -260,12 +375,17 @@ class WorkLogViewModel(
             if (summary.customDayCount > 0) add("其他 ${summary.customDayCount}次")
         }
         sb.appendLine("明细分布：${distParts.joinToString(" | ")}")
-        if (state.selectedMonthLogs.isNotEmpty()) {
+        if (logs.isNotEmpty()) {
             sb.appendLine("----------------")
-            state.selectedMonthLogs.sortedBy { it.dateKey }.forEach { log ->
+            logs.sortedBy { it.dateKey }.forEach { log ->
+                val lunarPart = if (isLunar) {
+                    state.lunarDayLabelsByDate[log.dateKey]?.let { " ($it)" } ?: ""
+                } else {
+                    ""
+                }
                 val notePart = if (log.note.isNotBlank()) " (${log.note})" else ""
                 sb.appendLine(
-                    "${log.dateKey} ${WorkDateUtils.weekdayLabel(log.dateKey)}：${
+                    "${log.dateKey}$lunarPart ${WorkDateUtils.weekdayLabel(log.dateKey)}：${
                         WorkDateUtils.formatDaysBadge(log.workDays)
                     }$notePart"
                 )
@@ -282,7 +402,8 @@ class WorkLogViewModel(
         val totalHours = WorkDateUtils.formatHours(overall.totalWorkDays, state.preferences.hoursPerDay)
         val sb = StringBuilder()
         val typeTag = if (yearSummary.calendarType == AnnualCalendarType.LUNAR) "农历" else "公历"
-        sb.appendLine("【${yearSummary.yearTitle}（$typeTag）年度工时汇总】")
+        val groupingTag = if (yearSummary.monthGroupingType == AnnualCalendarType.LUNAR) "按农历月" else "按公历月"
+        sb.appendLine("【${yearSummary.yearTitle}（$typeTag）年度工时汇总 · $groupingTag】")
         if (yearSummary.subtitle.isNotBlank()) {
             sb.appendLine("统计周期：${yearSummary.subtitle}")
         }
@@ -356,73 +477,155 @@ class WorkLogViewModel(
             year: Int,
             calendarType: AnnualCalendarType,
             allLogs: List<WorkLogEntity>,
+            monthGroupingType: AnnualCalendarType = calendarType,
         ): YearSummary {
-            return when (calendarType) {
-                AnnualCalendarType.GREGORIAN -> summarizeGregorianYear(year, allLogs)
-                AnnualCalendarType.LUNAR -> summarizeLunarYear(year, allLogs)
-            }
-        }
+            val rangeStart: String
+            val rangeEnd: String
+            val yearTitle: String
+            val subtitle: String
 
-        private fun summarizeGregorianYear(year: Int, allLogs: List<WorkLogEntity>): YearSummary {
-            val prefix = WorkDateUtils.yearPrefix(year)
-            val yearLogs = allLogs.filter { it.monthKey.startsWith(prefix) }
-            val byMonth = yearLogs.groupBy { it.monthKey }
-            val monthlyBreakdowns = (1..12).map { monthNumber ->
-                val monthKey = WorkDateUtils.monthKeyFor(year, monthNumber)
-                val monthLogs = byMonth[monthKey].orEmpty()
-                MonthlyBreakdown(
-                    key = monthKey,
-                    title = "${monthNumber}月",
-                    chartLabel = "${monthNumber}月",
-                    subtitle = "",
-                    monthKeyForJump = monthKey,
-                    logs = monthLogs,
-                    summary = summarize(monthLogs),
-                )
+            when (calendarType) {
+                AnnualCalendarType.GREGORIAN -> {
+                    rangeStart = String.format(java.util.Locale.US, "%04d-01-01", year)
+                    rangeEnd = String.format(java.util.Locale.US, "%04d-12-31", year)
+                    yearTitle = WorkDateUtils.formatYearTitle(year)
+                    subtitle = "公历 ${year}年1月1日 – 12月31日"
+                }
+                AnnualCalendarType.LUNAR -> {
+                    val range = LunarCalendarUtils.buildLunarYearRange(year)
+                    rangeStart = range.startDateKey
+                    rangeEnd = range.endDateKey
+                    yearTitle = LunarCalendarUtils.formatLunarYearTitle(year)
+                    val startText = WorkDateUtils.formatFullDateTitle(rangeStart)
+                    val endText = WorkDateUtils.formatFullDateTitle(rangeEnd)
+                    subtitle = "${range.ganzhiLabel} · $startText – $endText"
+                }
             }
+
+            val yearLogs = allLogs.filter {
+                it.dateKey >= rangeStart && it.dateKey <= rangeEnd
+            }
+
+            val monthlyBreakdowns = when (monthGroupingType) {
+                AnnualCalendarType.GREGORIAN -> {
+                    if (calendarType == AnnualCalendarType.GREGORIAN) {
+                        val byMonth = yearLogs.groupBy { it.monthKey }
+                        (1..12).map { monthNumber ->
+                            val monthKey = WorkDateUtils.monthKeyFor(year, monthNumber)
+                            val monthLogs = byMonth[monthKey].orEmpty()
+                            MonthlyBreakdown(
+                                key = monthKey,
+                                title = "${monthNumber}月",
+                                chartLabel = "${monthNumber}月",
+                                subtitle = "",
+                                monthKeyForJump = monthKey,
+                                jumpCalendarType = AnnualCalendarType.GREGORIAN,
+                                isPartialMonth = false,
+                                logs = monthLogs,
+                                summary = summarize(monthLogs),
+                            )
+                        }
+                    } else {
+                        // Lunar Year broken down into overlapping Gregorian months (boundary months are partial!)
+                        val clippedSpans = WorkDateUtils.buildGregorianMonthSpansInRange(rangeStart, rangeEnd)
+                        val byMonth = yearLogs.groupBy { it.monthKey }
+                        clippedSpans.map { span ->
+                            val monthLogs = byMonth[span.monthKey].orEmpty().filter {
+                                it.dateKey >= span.startDateKey && it.dateKey <= span.endDateKey
+                            }
+                            val startShort = WorkDateUtils.formatShortDate(span.startDateKey)
+                            val endShort = WorkDateUtils.formatShortDate(span.endDateKey)
+                            val spanSubtitle = if (span.isPartial) {
+                                "非整月 · $startShort–$endShort"
+                            } else {
+                                "$startShort–$endShort"
+                            }
+                            val chartLabel = if (span.isPartial || span.monthNumber == 1) {
+                                "${span.year % 100}/${span.monthNumber}"
+                            } else {
+                                "${span.monthNumber}"
+                            }
+                            MonthlyBreakdown(
+                                key = "${span.monthKey}_in_lunar_$year",
+                                title = "${span.year}年${span.monthNumber}月",
+                                chartLabel = chartLabel,
+                                subtitle = spanSubtitle,
+                                monthKeyForJump = if (span.isPartial) null else span.monthKey,
+                                jumpCalendarType = if (span.isPartial) null else AnnualCalendarType.GREGORIAN,
+                                isPartialMonth = span.isPartial,
+                                logs = monthLogs,
+                                summary = summarize(monthLogs),
+                            )
+                        }
+                    }
+                }
+
+                AnnualCalendarType.LUNAR -> {
+                    if (calendarType == AnnualCalendarType.LUNAR) {
+                        val range = LunarCalendarUtils.buildLunarYearRange(year)
+                        val byLunarBucket = yearLogs.groupBy {
+                            LunarCalendarUtils.toLunarDate(it.dateKey).monthBucketKey
+                        }
+                        range.months.map { span ->
+                            val monthLogs = byLunarBucket[span.bucketKey].orEmpty()
+                            MonthlyBreakdown(
+                                key = span.bucketKey,
+                                title = span.displayName,
+                                chartLabel = span.shortChartLabel,
+                                subtitle = span.gregorianSpanLabel,
+                                monthKeyForJump = span.bucketKey,
+                                jumpCalendarType = AnnualCalendarType.LUNAR,
+                                isPartialMonth = false,
+                                logs = monthLogs,
+                                summary = summarize(monthLogs),
+                            )
+                        }
+                    } else {
+                        // Gregorian Year broken down into overlapping Lunar months (boundary lunar months are partial!)
+                        val clippedLunarSpans = LunarCalendarUtils.buildLunarMonthSpansInRange(rangeStart, rangeEnd)
+                        val byLunarBucket = yearLogs.groupBy {
+                            LunarCalendarUtils.toLunarDate(it.dateKey).monthBucketKey
+                        }
+                        clippedLunarSpans.map { item ->
+                            val monthLogs = byLunarBucket[item.span.bucketKey].orEmpty().filter {
+                                it.dateKey >= item.clippedStartDateKey && it.dateKey <= item.clippedEndDateKey
+                            }
+                            val startShort = WorkDateUtils.formatShortDate(item.clippedStartDateKey)
+                            val endShort = WorkDateUtils.formatShortDate(item.clippedEndDateKey)
+                            val spanSubtitle = if (item.isPartial) {
+                                "非整月 · $startShort–$endShort"
+                            } else {
+                                "$startShort–$endShort"
+                            }
+                            val titlePrefix = if (item.span.lunarYear != year) {
+                                "${item.span.lunarYear}年"
+                            } else {
+                                ""
+                            }
+                            MonthlyBreakdown(
+                                key = "${item.span.bucketKey}_in_greg_$year",
+                                title = "$titlePrefix${item.span.displayName}",
+                                chartLabel = if (item.isPartial) "${item.span.shortChartLabel}*" else item.span.shortChartLabel,
+                                subtitle = spanSubtitle,
+                                monthKeyForJump = if (item.isPartial) null else item.span.bucketKey,
+                                jumpCalendarType = if (item.isPartial) null else AnnualCalendarType.LUNAR,
+                                isPartialMonth = item.isPartial,
+                                logs = monthLogs,
+                                summary = summarize(monthLogs),
+                            )
+                        }
+                    }
+                }
+            }
+
             val activeMonths = monthlyBreakdowns.count { it.summary.attendanceDays > 0 }
             val maxDays = monthlyBreakdowns.maxOfOrNull { it.summary.totalWorkDays } ?: 0.0
             return YearSummary(
                 year = year,
-                calendarType = AnnualCalendarType.GREGORIAN,
-                yearTitle = WorkDateUtils.formatYearTitle(year),
-                subtitle = "公历 ${year}年1月1日 – 12月31日",
-                activeMonths = activeMonths,
-                overall = summarize(yearLogs),
-                monthlyBreakdowns = monthlyBreakdowns,
-                maxMonthlyWorkDays = maxDays,
-            )
-        }
-
-        private fun summarizeLunarYear(lunarYear: Int, allLogs: List<WorkLogEntity>): YearSummary {
-            val range = LunarCalendarUtils.buildLunarYearRange(lunarYear)
-            val yearLogs = allLogs.filter {
-                it.dateKey >= range.startDateKey && it.dateKey <= range.endDateKey
-            }
-            val byLunarBucket = yearLogs.groupBy {
-                LunarCalendarUtils.toLunarDate(it.dateKey).monthBucketKey
-            }
-            val monthlyBreakdowns = range.months.map { span ->
-                val monthLogs = byLunarBucket[span.bucketKey].orEmpty()
-                MonthlyBreakdown(
-                    key = span.bucketKey,
-                    title = span.displayName,
-                    chartLabel = span.shortChartLabel,
-                    subtitle = span.gregorianSpanLabel,
-                    monthKeyForJump = null,
-                    logs = monthLogs,
-                    summary = summarize(monthLogs),
-                )
-            }
-            val activeMonths = monthlyBreakdowns.count { it.summary.attendanceDays > 0 }
-            val maxDays = monthlyBreakdowns.maxOfOrNull { it.summary.totalWorkDays } ?: 0.0
-            val startText = WorkDateUtils.formatFullDateTitle(range.startDateKey)
-            val endText = WorkDateUtils.formatFullDateTitle(range.endDateKey)
-            return YearSummary(
-                year = lunarYear,
-                calendarType = AnnualCalendarType.LUNAR,
-                yearTitle = LunarCalendarUtils.formatLunarYearTitle(lunarYear),
-                subtitle = "${range.ganzhiLabel} · $startText – $endText",
+                calendarType = calendarType,
+                monthGroupingType = monthGroupingType,
+                yearTitle = yearTitle,
+                subtitle = subtitle,
                 activeMonths = activeMonths,
                 overall = summarize(yearLogs),
                 monthlyBreakdowns = monthlyBreakdowns,

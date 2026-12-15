@@ -78,4 +78,38 @@ class WorkLogUnitTest {
         assertEquals(2.5, summary.monthlyBreakdowns[0].summary.totalWorkDays, 0.001)
         assertEquals(2.0, summary.monthlyBreakdowns[7].summary.totalWorkDays, 0.001)
     }
+
+    @Test
+    fun endDateOfMonthHandlesLeapAndStandardYears() {
+        assertEquals("2024-02-29", WorkDateUtils.endDateOfMonth("2024-02"))
+        assertEquals("2026-02-28", WorkDateUtils.endDateOfMonth("2026-02"))
+        assertEquals("2026-04-30", WorkDateUtils.endDateOfMonth("2026-04"))
+        assertEquals("2026-12-31", WorkDateUtils.endDateOfMonth("2026-12"))
+    }
+
+    @Test
+    fun gregorianMonthSpansInLunarYearRangeClipBoundaryMonths() {
+        // 农历2026年: 2026-02-17 .. 2027-02-06
+        val spans = WorkDateUtils.buildGregorianMonthSpansInRange("2026-02-17", "2027-02-06")
+        assertEquals(13, spans.size)
+
+        val first = spans.first()
+        assertEquals("2026-02", first.monthKey)
+        assertEquals("2026-02-17", first.startDateKey)
+        assertEquals("2026-02-28", first.endDateKey)
+        assertTrue(first.isPartial)
+
+        // All middle 11 months (2026-03 .. 2027-01) are full calendar months
+        val middle = spans.subList(1, spans.size - 1)
+        assertEquals(11, middle.size)
+        assertTrue(middle.none { it.isPartial })
+        assertEquals("2026-03-01", middle.first().startDateKey)
+        assertEquals("2027-01-31", middle.last().endDateKey)
+
+        val last = spans.last()
+        assertEquals("2027-02", last.monthKey)
+        assertEquals("2027-02-01", last.startDateKey)
+        assertEquals("2027-02-06", last.endDateKey)
+        assertTrue(last.isPartial)
+    }
 }

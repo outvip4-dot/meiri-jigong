@@ -232,14 +232,21 @@ fun WorkLogApp() {
                         StatsScreen(
                             state = state,
                             onSelectStatsPeriod = { period -> viewModel.setStatsPeriod(period) },
+                            onSelectMonthlyCalendarType = { type ->
+                                viewModel.setMonthlyCalendarType(type)
+                            },
                             onSelectAnnualCalendarType = { type ->
                                 viewModel.setAnnualCalendarType(type)
                             },
-                            onShiftMonth = { delta -> viewModel.shiftMonth(delta) },
+                            onSelectAnnualMonthGroupingType = { type ->
+                                viewModel.setAnnualMonthGroupingType(type)
+                            },
+                            onShiftStatsMonth = { delta -> viewModel.shiftStatsMonth(delta) },
+                            onJumpToCurrentStatsMonth = { viewModel.jumpToCurrentStatsMonth() },
                             onShiftYear = { delta -> viewModel.shiftYear(delta) },
                             onJumpToCurrentYear = { viewModel.jumpToCurrentYear() },
-                            onOpenMonthFromAnnual = { monthKey ->
-                                viewModel.openMonthDetailFromAnnual(monthKey)
+                            onOpenMonthFromAnnual = { monthBucketKey, calendarType ->
+                                viewModel.openMonthDetailFromAnnual(monthBucketKey, calendarType)
                             },
                             onCopyMonthlySummary = {
                                 val report = viewModel.buildMonthlyReportText()

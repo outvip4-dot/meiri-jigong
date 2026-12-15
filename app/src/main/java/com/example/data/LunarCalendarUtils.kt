@@ -82,7 +82,22 @@ object LunarCalendarUtils {
 
     fun currentLunarYear(): Int = toLunarDate(WorkDateUtils.todayKey()).lunarYear
 
+    fun currentLunarMonthBucketKey(): String = toLunarDate(WorkDateUtils.todayKey()).monthBucketKey
+
     fun formatLunarYearTitle(lunarYear: Int): String = "农历${lunarYear}年"
+
+    fun parseLunarMonthBucketKey(bucketKey: String): Triple<Int, Int, Boolean> {
+        val parts = bucketKey.split("-")
+        val year = parts.getOrNull(0)?.toIntOrNull() ?: currentLunarYear()
+        val month = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 12) ?: 1
+        val isLeap = parts.getOrNull(2) == "L"
+        return Triple(year, month, isLeap)
+    }
+
+    fun formatLunarMonthTitle(bucketKey: String): String {
+        val (year, month, isLeap) = parseLunarMonthBucketKey(bucketKey)
+        return "农历${year}年${formatLunarMonthName(month, isLeap)}"
+    }
 
     fun formatGanZhiZodiac(lunarYear: Int): String {
         val offset = lunarYear - 4
@@ -100,6 +115,38 @@ object LunarCalendarUtils {
     fun formatLunarChartLabel(lunarMonth: Int, isLeapMonth: Boolean): String {
         val base = lunarChartShortNames.getOrElse(lunarMonth - 1) { "$lunarMonth" }
         return if (isLeapMonth) "闰$base" else base
+    }
+
+    fun formatLunarDayName(lunarDay: Int): String {
+        val digits = listOf("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
+        return when {
+            lunarDay <= 0 -> ""
+            lunarDay <= 10 -> "初${digits[lunarDay - 1]}"
+            lunarDay < 20 -> "十${digits[lunarDay - 11]}"
+            lunarDay == 20 -> "二十"
+            lunarDay < 30 -> "廿${digits[lunarDay - 21]}"
+            lunarDay == 30 -> "三十"
+            else -> "${lunarDay}"
+        }
+    }
+
+    fun findLunarMonthSpan(bucketKey: String): LunarMonthSpan? {
+        val (year, _, _) = parseLunarMonthBucketKey(bucketKey)
+        return buildLunarYearRange(year).months.firstOrNull { it.bucketKey == bucketKey }
+    }
+
+    fun shiftLunarMonth(bucketKey: String, deltaMonths: Int): String {
+        if (deltaMonths == 0) return bucketKey
+        val (year, _, _) = parseLunarMonthBucketKey(bucketKey)
+        val combinedMonths = buildList {
+            addAll(buildLunarYearRange((year - 1).coerceAtLeast(1950)).months)
+            addAll(buildLunarYearRange(year).months)
+            addAll(buildLunarYearRange((year + 1).coerceAtMost(2099)).months)
+        }
+        val currentIdx = combinedMonths.indexOfFirst { it.bucketKey == bucketKey }
+        if (currentIdx == -1) return bucketKey
+        val targetIdx = (currentIdx + deltaMonths).coerceIn(0, combinedMonths.lastIndex)
+        return combinedMonths[targetIdx].bucketKey
     }
 
     fun toLunarDate(dateKey: String): LunarDateInfo {
@@ -200,6 +247,39 @@ object LunarCalendarUtils {
             endDateKey = lastDateKey,
             months = monthSpans,
         )
+    }
+
+    data class ClippedLunarMonthSpan(
+        val span: LunarMonthSpan,
+        val clippedStartDateKey: String,
+        val clippedEndDateKey: String,
+        val isPartial: Boolean,
+    )
+
+    fun buildLunarMonthSpansInRange(
+        rangeStartKey: String,
+        rangeEndKey: String,
+    ): List<ClippedLunarMonthSpan> {
+        if (rangeStartKey.length < 10 || rangeEndKey.length < 10 || rangeStartKey > rangeEndKey) {
+            return emptyList()
+        }
+        val startLunarYear = toLunarDate(rangeStartKey).lunarYear
+        val endLunarYear = toLunarDate(rangeEndKey).lunarYear
+        val allSpans = (startLunarYear..endLunarYear).flatMap { buildLunarYearRange(it).months }
+        return allSpans.mapNotNull { span ->
+            if (span.endDateKey < rangeStartKey || span.startDateKey > rangeEndKey) {
+                null
+            } else {
+                val clippedStart = if (span.startDateKey > rangeStartKey) span.startDateKey else rangeStartKey
+                val clippedEnd = if (span.endDateKey < rangeEndKey) span.endDateKey else rangeEndKey
+                ClippedLunarMonthSpan(
+                    span = span,
+                    clippedStartDateKey = clippedStart,
+                    clippedEndDateKey = clippedEnd,
+                    isPartial = clippedStart != span.startDateKey || clippedEnd != span.endDateKey,
+                )
+            }
+        }
     }
 
     private fun formatIcuGregorianDate(gCal: IcuGregorianCalendar): String {
