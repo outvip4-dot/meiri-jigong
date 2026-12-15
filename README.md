@@ -1,6 +1,16 @@
-# 每日记工
+<div align="center">
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" width="96" height="96" alt="每日记工应用图标" />
+  <h1>每日记工</h1>
+  <p>纯离线本地保存 · 一键打卡 · 日历补录 · 月度/年度（公历 & 农历）工时统计</p>
+</div>
 
 一款简洁高效的纯离线每日签到与工时记录 Android 应用，专为日常出勤打卡、工天统计与薪资估算设计。所有数据均保存在设备本地，无需联网或注册账号。
+
+## 界面预览
+
+| 每日打卡 | 日历补录 | 月度统计 | 年度统计（公历/农历） |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/checkin.png" width="200" alt="每日打卡界面" /> | <img src="docs/screenshots/calendar.png" width="200" alt="日历补录界面" /> | <img src="docs/screenshots/stats-monthly.png" width="200" alt="月度统计界面" /> | <img src="docs/screenshots/stats-annual.png" width="200" alt="年度统计界面" /> |
 
 ## 核心功能
 
