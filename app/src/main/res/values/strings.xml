@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">每日记工</string>
+    <string name="tab_checkin">打卡</string>
+    <string name="tab_calendar">日历</string>
+    <string name="tab_stats">统计</string>
+    <string name="offline_badge">纯离线本地保存</string>
+    <string name="checkin_tap_prompt">按一下记 1 天</string>
+    <string name="checkin_switch_prompt">再点切换工时 · 或下方直选</string>
+    <string name="checkin_undo">撤销今日打卡</string>
+    <string name="hero_banner_desc">今日工时记录插画</string>
+    <string name="copied_summary_toast">已复制本月工时明细到剪贴板</string>
+    <string name="copied_annual_summary_toast">已复制年度工时汇总到剪贴板</string>
+    <string name="stats_period_monthly">月度统计</string>
+    <string name="stats_period_annual">年度统计</string>
+    <string name="annual_type_gregorian">公历年</string>
+    <string name="annual_type_lunar">农历年</string>
+</resources>

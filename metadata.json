@@ -1,0 +1,8 @@
+{
+  "name": "每日记工",
+  "description": "简洁高效的每日签到与工时记录应用，支持一键打卡及半天、1天、1.5天、2天工时切换与月度统计。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
